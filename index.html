@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>luca</title>
+<script>
+  // ============================================================
+  // 設定: ここ1か所だけ書き換えてください
+  // Cloudflare Worker をデプロイしたら、そのURLを入れてください。
+  // 例: const BACKEND_URL = "https://luca-backend.example.workers.dev";
+  //
+  // 【重要】GitHub Pages の HTML だけでは、全員分のデータを
+  // リアルタイム・永久保存で見ることは原理的にできません。
+  // index.html + Worker + D1 を設置して初めて、
+  // 全てのデータがサーバーに永久保存され、管理者コードで
+  // 全員分をリアルタイムに見られるようになります。
+  //
+  // 空のまま("")だと、この端末内だけのローカル動作になります
+  // （永久保存ではありません。全員分も見られません）。
+  // ============================================================
+  const BACKEND_URL = "";
+</script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    background: linear-gradient(160deg, #eef3ff, #fdf6ec);
+    color: #333;
+    min-height: 100vh;
+    transition: background .4s;
+  }
+  body.wallpaper-cat {
+    background-color: #fff3e0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cg fill='%23f2994a' fill-opacity='0.20'%3E%3Cpath d='M45 55 L38 30 L60 44 Z'/%3E%3Cpath d='M95 55 L102 30 L80 44 Z'/%3E%3Cellipse cx='70' cy='75' rx='34' ry='28'/%3E%3C/g%3E%3Cg fill='%23a85b12' fill-opacity='0.35'%3E%3Ccircle cx='58' cy='72' r='3.5'/%3E%3Ccircle cx='82' cy='72' r='3.5'/%3E%3Cellipse cx='70' cy='82' rx='4' ry='3'/%3E%3C/g%3E%3C/svg%3E");
+  }
+  body.wallpaper-dog {
+    background-color: #eef7ee;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cg fill='%238a6642' fill-opacity='0.20'%3E%3Cellipse cx='38' cy='70' rx='13' ry='30'/%3E%3Cellipse cx='102' cy='70' rx='13' ry='30'/%3E%3Cellipse cx='70' cy='72' rx='32' ry='30'/%3E%3C/g%3E%3Cg fill='%235b3d20' fill-opacity='0.35'%3E%3Ccircle cx='58' cy='68' r='3.5'/%3E%3Ccircle cx='82' cy='68' r='3.5'/%3E%3Cellipse cx='70' cy='82' rx='6' ry='4.5'/%3E%3C/g%3E%3C/svg%3E");
+  }
+  header {
+    position: sticky; top: 0; z-index: 60;
+    display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+    padding: 8px 10px;
+    background: rgba(255,255,255,.88);
+    border-bottom: 1px solid #ddd;
+    backdrop-filter: blur(6px);
+  }
+  header .code-box { display: flex; gap: 4px; align-items: center; flex: 0 1 auto; min-width: 0; }
+  header .code-box label { font-size: 12px; color: #666; flex: none; }
+  header input[type="text"] {
+    width: 104px; min-width: 64px; padding: 6px 8px; border: 1px solid #bbb;
+    border-radius: 8px; font-size: 14px;
+  }
+  header h1 { font-size: 20px; margin: 0 auto; letter-spacing: .05em; flex: none; }
+  header .who {
+    font-size: 13px; color: #555; flex: 0 1 auto; min-width: 0;
+    max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  header button { flex: none; padding: 6px 12px; }
+  #code-message {
+    position: absolute; top: 100%; left: 10px; margin-top: 4px;
+    background: rgba(255,248,225,.96); border: 1px solid #f0dfa8; border-radius: 8px;
+    padding: 3px 8px; pointer-events: none;
+  }
+  #code-message:empty { display: none; }
+  @media (max-width: 560px) {
+    header { gap: 4px; padding: 7px 8px; }
+    header .code-box label { font-size: 11px; }
+    header input[type="text"] { width: 76px; font-size: 13px; padding: 6px; }
+    header h1 { font-size: 18px; }
+    header .who { font-size: 12px; max-width: 64px; }
+    header button { padding: 6px 10px; font-size: 13px; }
+  }
+  button {
+    padding: 7px 14px; border: 1px solid #b9c6e8; border-radius: 999px;
+    background: #fff; color: #345; font-size: 14px; cursor: pointer;
+  }
+  button:hover { background: #eef3ff; }
+  button.primary { background: #4a6fd4; border-color: #4a6fd4; color: #fff; }
+  button.primary:hover { background: #3d5fb8; }
+  button:disabled { opacity: .5; cursor: default; }
+  main { max-width: 760px; margin: 0 auto; padding: 10px 12px 40px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tabs button { flex: 1; padding: 10px; font-size: 15px; }
+  .tabs button.active { background: #4a6fd4; color: #fff; border-color: #4a6fd4; }
+  .card {
+    background: rgba(255,255,255,.92);
+    border: 1px solid #e2e2e2; border-radius: 16px;
+    padding: 14px; margin-bottom: 12px;
+  }
+  .messages { display: flex; flex-direction: column; gap: 10px; min-height: 200px; }
+  .bubble {
+    max-width: 85%; padding: 10px 14px; border-radius: 18px;
+    line-height: 1.6; white-space: pre-wrap; word-break: break-word; font-size: 15px;
+  }
+  .bubble.ai { align-self: flex-start; background: #eef3ff; border-bottom-left-radius: 4px; }
+  .bubble.me { align-self: flex-end; background: #d9f2d9; border-bottom-right-radius: 4px; }
+  .bubble.warn { align-self: center; background: #fdecea; color: #922; font-size: 13px; max-width: 95%; }
+  .bubble .speaker { display: block; font-size: 11px; color: #778; margin-bottom: 2px; }
+  .composer { display: flex; gap: 8px; margin-top: 12px; align-items: flex-end; }
+  .composer textarea {
+    flex: 1; padding: 10px 12px; border: 1px solid #bbb; border-radius: 14px;
+    font-size: 15px; font-family: inherit; resize: vertical; min-height: 46px; max-height: 180px;
+  }
+  .char-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .char-card {
+    text-align: left; border-radius: 14px; padding: 12px; height: auto;
+    background: rgba(255,255,255,.92); line-height: 1.5;
+  }
+  .char-card.active { border-color: #4a6fd4; box-shadow: 0 0 0 2px #b9c6e8 inset; }
+  .char-card .cname { font-weight: bold; font-size: 16px; display: block; }
+  .char-card .cdesc { font-size: 12px; color: #666; display: block; margin-top: 4px; }
+  .form-grid { display: flex; flex-direction: column; gap: 8px; }
+  .form-grid label { font-size: 13px; color: #555; }
+  .form-grid input, .form-grid textarea {
+    width: 100%; padding: 9px 11px; border: 1px solid #bbb; border-radius: 10px;
+    font-size: 15px; font-family: inherit;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .notice { font-size: 13px; color: #856404; background: #fff8e1; border: 1px solid #f0dfa8;
+    border-radius: 10px; padding: 9px 12px; margin-bottom: 12px; line-height: 1.6; }
+  .notice.danger { color: #922; background: #fdecea; border-color: #f0b8b0; font-weight: bold; }
+  .hidden { display: none !important; }
+  #name-screen {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(160deg, #eef3ff, #fdf6ec); padding: 16px;
+  }
+  #name-screen .box {
+    background: #fff; border-radius: 20px; padding: 28px 24px;
+    max-width: 420px; width: 100%; text-align: center;
+    box-shadow: 0 8px 30px rgba(0,0,0,.12);
+  }
+  #name-screen h2 { margin: 0 0 6px; font-size: 26px; }
+  #name-screen .warn {
+    font-size: 16px; font-weight: bold; color: #c0392b;
+    background: #fdecea; border-radius: 10px; padding: 10px; margin: 14px 0; line-height: 1.6;
+  }
+  #name-screen input {
+    width: 100%; padding: 12px; font-size: 17px; text-align: center;
+    border: 1px solid #bbb; border-radius: 12px; margin-bottom: 12px;
+  }
+  #name-screen .sub { font-size: 13px; color: #666; line-height: 1.6; }
+  .panel-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .panel-head h2 { font-size: 18px; margin: 0 auto 0 0; }
+  .panel-head input[type="search"], .panel-head select {
+    padding: 7px 10px; border: 1px solid #bbb; border-radius: 8px; font-size: 14px;
+  }
+  .admin-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .admin-tabs button { padding: 6px 12px; font-size: 13px; }
+  .admin-tabs button.active { background: #4a6fd4; color: #fff; border-color: #4a6fd4; }
+  .log-entry { border-bottom: 1px solid #eee; padding: 10px 2px; font-size: 14px; line-height: 1.6; }
+  .log-entry .meta { font-size: 12px; color: #778; word-break: break-all; }
+  .log-entry .q { white-space: pre-wrap; word-break: break-word; }
+  .log-entry .a { white-space: pre-wrap; word-break: break-word; color: #345; }
+  .log-entry .detail { white-space: pre-wrap; word-break: break-word; color: #555; font-size: 13px; }
+  #code-message { font-size: 12px; color: #856404; z-index: 61; }
+  .mini-banner {
+    font-size: 12px; line-height: 1.5; color: #7a5b00;
+    background: #fff8e1; border: 1px solid #f0dfa8; border-radius: 8px;
+    padding: 5px 10px; margin-bottom: 8px;
+  }
+  .mini-banner summary {
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mini-banner p { margin: 6px 0 2px; }
+  .mini-banner.warn { color: #922; background: #fdf0ee; border-color: #f0cfc8; }
+  .badge-new {
+    display: inline-block; background: #e74c3c; color: #fff; font-size: 10px;
+    font-weight: bold; border-radius: 4px; padding: 1px 5px; margin-left: 6px;
+    vertical-align: middle;
+  }
+  .memory-entry { border-bottom: 1px solid #eee; padding: 10px 2px; font-size: 14px; line-height: 1.6;
+    display: flex; gap: 8px; align-items: flex-start; }
+  .memory-entry .body { flex: 1; white-space: pre-wrap; word-break: break-word; }
+  .memory-entry .meta { font-size: 11px; color: #999; }
+  .load-older { display: block; margin: 0 auto 10px; font-size: 13px; }
+  footer { text-align: center; font-size: 11px; color: #999; padding: 10px 0 24px; }
+</style>
+</head>
+<body>
+
+<div id="name-screen" class="hidden">
+  <div class="box">
+    <h2>luca</h2>
+    <div id="name-step1">
+      <p>お名前を入力してください</p>
+      <div class="warn">なるべく本名にはしないでください（ニックネームでOK）<br>
+      名前は一度決めると、もう変更できません。</div>
+      <input type="text" id="name-input" maxlength="30" placeholder="ニックネーム" autocomplete="off">
+      <button class="primary" id="name-confirm-btn" style="width:100%;padding:12px;">名前を確認する</button>
+    </div>
+    <div id="name-step2" class="hidden">
+      <p id="name-confirm-text" style="font-size:17px;"></p>
+      <p class="sub">この名前で決定すると、もう変更できません。</p>
+      <div class="row" style="justify-content:center;margin-top:14px;">
+        <button id="name-back-btn">入力し直す</button>
+        <button class="primary" id="name-decide-btn">この名前で決定する</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div class="code-box">
+    <label for="code-input">コード</label>
+    <input type="text" id="code-input" placeholder="コードを入力" autocomplete="off">
+    <button id="code-btn">OK</button>
+    <span id="code-message" role="status"></span>
+  </div>
+  <h1>luca</h1>
+  <span class="who" id="who-label"></span>
+  <button id="memory-btn">記憶</button>
+</header>
+
+<main>
+  <details id="backend-notice" class="mini-banner hidden">
+    <summary>⚠ この端末だけの動作です（データは永久保存されません）</summary>
+    <p>バックエンド（Worker + D1）が未設定のため、この端末だけのローカル動作になっています。
+    AIの回答とデータの永久保存には、index.html に加えて Worker と D1 の設置が必要です。
+    手順は README.md を見てください。</p>
+  </details>
+  <div id="storage-warning" class="mini-banner warn hidden" role="status"></div>
+
+  <section id="admin-panel" class="card hidden">
+    <div class="panel-head">
+      <h2 id="admin-title"></h2>
+      <input type="search" id="admin-search" placeholder="名前・キャラ・内容・端末IDで検索（全件対象）">
+      <select id="admin-filter" aria-label="ログのモード絞り込み">
+        <option value="all">すべて</option>
+        <option value="question">質問モード</option>
+        <option value="character">キャラ会話</option>
+      </select>
+      <button id="admin-export-json">全データをJSONで保存</button>
+      <button id="admin-export-csv">表示中の種類をCSVで保存</button>
+      <button id="admin-close">閉じる</button>
+    </div>
+    <div class="admin-tabs" id="admin-tabs" role="group" aria-label="データの種類">
+      <button data-admin-kind="logs" class="active">ログ</button>
+      <button data-admin-kind="memories">記憶</button>
+      <button data-admin-kind="users">ユーザー</button>
+      <button data-admin-kind="characters">自作キャラ</button>
+      <button data-admin-kind="events">イベント</button>
+    </div>
+    <div id="admin-local-banner" class="mini-banner hidden">
+      ⚠ この端末のデータだけを表示しています（永久保存・全員分ではありません）
+    </div>
+    <div id="admin-status" style="font-size:12px;color:#778;margin-bottom:6px;"></div>
+    <div id="admin-list"></div>
+    <button id="admin-load-more" class="load-older hidden">もっと古いデータを読み込む</button>
+  </section>
+
+  <section id="memory-panel" class="card hidden">
+    <div class="panel-head">
+      <h2>lucaの記憶</h2>
+      <button id="memory-delete-all">全部消す</button>
+      <button id="memory-close">閉じる</button>
+    </div>
+    <p style="font-size:13px;color:#666;line-height:1.6;">
+      会話で話した大事なことは自動で覚えます。長文をそのまま覚えさせたいときは、下に書いて「覚えさせる」を押すか、
+      チャットで長文と一緒に「覚えて」と送ってください。「忘れて」と言うと該当する記憶を消します。
+    </p>
+    <div class="form-grid" style="margin-bottom:12px;">
+      <textarea id="memory-add-text" rows="4" maxlength="20000" placeholder="覚えさせたい内容（長文OK）"></textarea>
+      <div class="row"><button class="primary" id="memory-add-btn">覚えさせる</button></div>
+    </div>
+    <div id="memory-status" style="font-size:12px;color:#778;margin-bottom:6px;"></div>
+    <div id="memory-list"></div>
+    <button id="memory-load-more" class="load-older hidden">もっと古い記憶を読み込む</button>
+  </section>
+
+  <div class="tabs">
+    <button id="tab-question" class="active">質問モード</button>
+    <button id="tab-character">キャラ会話モード</button>
+  </div>
+
+  <p style="text-align:center;font-size:14px;color:#556;margin:10px 0 2px;">AIは基本なんでも聞けます</p>
+
+  <section id="question-mode" class="card">
+    <button id="question-load-older" class="load-older hidden">もっと古い会話を読み込む</button>
+    <div class="messages" id="question-messages"></div>
+    <div class="composer">
+      <textarea id="question-input" maxlength="20000" placeholder="lucaに聞いてみよう（長文もOK）"></textarea>
+      <button class="primary" id="question-send">質問する</button>
+    </div>
+  </section>
+
+  <section id="character-mode" class="hidden">
+    <div class="char-list" id="char-list"></div>
+    <div class="card hidden" id="custom-char-form">
+      <div class="form-grid">
+        <label>名前<input type="text" id="cc-name" maxlength="30" placeholder="キャラクターの名前"></label>
+        <label>性格・話し方<textarea id="cc-personality" rows="2" maxlength="1000" placeholder="例：明るくて少し天然、語尾に「〜だよ」が付く"></textarea></label>
+        <label>関係性・場面<textarea id="cc-scene" rows="2" maxlength="1000" placeholder="例：幼なじみで、放課後の教室で話している"></textarea></label>
+        <label>最初のセリフ<textarea id="cc-first" rows="2" maxlength="1000" placeholder="例：やっほー、今日は何してたの？"></textarea></label>
+        <div class="row">
+          <button class="primary" id="cc-create">このキャラを作る</button>
+          <button id="cc-cancel">キャンセル</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:10px;">
+        <strong id="char-title"></strong>
+        <span style="flex:1"></span>
+        <button id="char-reset">会話をリセット</button>
+      </div>
+      <button id="char-load-older" class="load-older hidden">もっと古い会話を読み込む</button>
+      <div class="messages" id="char-messages"></div>
+      <div class="composer">
+        <textarea id="char-input" maxlength="20000" placeholder="メッセージを入力"></textarea>
+        <button class="primary" id="char-send">送る</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>入力内容は保存されます</footer>
+
+<script>
+"use strict";
+var API_BASE = (typeof BACKEND_URL === "string" ? BACKEND_URL : "").replace(/\/+$/, "");
+var LS = {
+  name: "luca_name",
+  deviceId: "luca_device_id",
+  wallpaper: "luca_wallpaper",
+  localMemories: "luca_local_memories",
+  localLogs: "luca_local_logs",
+  localEvents: "luca_local_events",
+  customChars: "luca_custom_chars",
+  questionHistory: "luca_question_history",
+  charHistories: "luca_char_histories"
+};
+// 保存まわり: localStorage が使えない環境（アプリ内プレビュー等）でも
+// メモリ内フォールバックで動作を続け、警告は小さく1回だけ出す。
+// 一度「保存できない」と分かったら、以降は localStorage へ触らず静かに続ける。
+var memoryStore = {};
+var storageBroken = false;   // localStorage が使えない（例外・無効）
+var storageQuota = false;    // 実際に容量不足だった
+var storageWarned = false;   // 警告は1回だけ
+function cloneValue(value) {
+  if (value === null || typeof value !== "object") return value;
+  try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+}
+function isQuotaError(e) {
+  return !!e && (e.name === "QuotaExceededError" ||
+    e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22 || e.code === 1014);
+}
+function showStorageWarningOnce() {
+  if (storageWarned) return;
+  storageWarned = true;
+  var el = document.getElementById("storage-warning");
+  if (!el) return;
+  el.textContent = storageQuota
+    ? "⚠ 保存領域がいっぱいで、この端末には保存できません。閉じると名前や記憶は消えます。"
+    : "⚠ この開き方では名前や記憶が保存されません。ブラウザで開いてください。";
+  el.classList.remove("hidden");
+}
+function markStorageBroken(e) {
+  if (isQuotaError(e)) storageQuota = true; else storageBroken = true;
+  showStorageWarningOnce();
+}
+function lsGet(key, fallback) {
+  if (Object.prototype.hasOwnProperty.call(memoryStore, key)) {
+    return cloneValue(memoryStore[key]);
+  }
+  if (storageBroken || storageQuota) return fallback;
+  var raw;
+  try { raw = localStorage.getItem(key); }
+  catch (e) { markStorageBroken(e); return fallback; }
+  if (raw === null) return fallback;
+  try {
+    var parsed = JSON.parse(raw);
+    memoryStore[key] = cloneValue(parsed);
+    return parsed;
+  } catch (e) { return fallback; }
+}
+function lsSet(key, value) {
+  // まずメモリ内に保持して、この画面を開いている間は必ず動作を続ける
+  memoryStore[key] = cloneValue(value);
+  if (storageBroken || storageQuota) return false;
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch (e) { markStorageBroken(e); return false; }
+}
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+var cachedDeviceId = "";
+function deviceId() {
+  if (cachedDeviceId) return cachedDeviceId;
+  var id = lsGet(LS.deviceId, "");
+  if (!id) {
+    id = (window.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : "dev-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+    lsSet(LS.deviceId, id);
+  }
+  cachedDeviceId = id;
+  return id;
+}
+var myName = lsGet(LS.name, "");
+var mode = "question";
+
+var PRESET_CHARS = [
+  { id: "hinata", name: "陽向", desc: "明るい幼なじみ。元気で距離が近い。",
+    personality: "明るく元気で、少し甘えん坊な幼なじみ。タメ口で話し、相手のことが大好きで距離が近い。笑い上戸。",
+    scene: "幼なじみ同士。夕方の帰り道、一緒に歩きながら話している。",
+    first: "やっほー！今日も会えてうれしいな。ねえねえ、今日は何してたの？" },
+  { id: "mio", name: "霧島澪", desc: "静かでミステリアスな図書委員。",
+    personality: "静かで落ち着いた図書委員。本と雨の日が好き。丁寧だけど少しミステリアスな話し方をする。",
+    scene: "放課後の図書室。窓の外は雨で、二人だけが残っている。",
+    first: "……あら、まだ帰っていなかったのね。雨が止むまで、ここで話していかない？" },
+  { id: "ren", name: "黒羽レン", desc: "クールでぶっきらぼう。でも面倒見はいい。",
+    personality: "クールでぶっきらぼうな話し方。素直じゃないが、相手のことをよく見ていて面倒見がいい。",
+    scene: "夜のコンビニ前。偶然ばったり会ったところ。",
+    first: "……お前か。こんな時間に何してんだよ。まあ、暇なら少し付き合ってやるけど。" },
+  { id: "mochiko", name: "もちこ", desc: "のんびりマスコット。語尾は「〜もち」。",
+    personality: "のんびり屋のマスコットキャラクター。語尾に「〜もち」が付く。食べ物と昼寝が大好きで、ほんわかしている。",
+    scene: "お昼寝から目覚めたばかりのもちこと、のんびりおしゃべりしている。",
+    first: "ふぁ〜……よく寝たもち。おはようもち。今日のおやつは何もち？" }
+];
+var customChars = lsGet(LS.customChars, []);
+var currentChar = PRESET_CHARS[0];
+var questionHistory = lsGet(LS.questionHistory, []);
+var charHistories = lsGet(LS.charHistories, {});
+// サーバー履歴の読み込み状態（キーごとに全履歴へ段階アクセスできる）
+var historyState = {}; // key -> {loaded, hasMore, nextBeforeId, total}
+function historyKey(chatMode, character) {
+  return chatMode === "question" ? "question" : "char:" + (character ? character.id : "");
+}
+
+function api(path, body) {
+  return fetch(API_BASE + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {})
+  }).then(function (res) {
+    return res.json().catch(function () { return {}; }).then(function (data) {
+      if (!res.ok) {
+        var err = new Error(data.error || ("通信エラー (" + res.status + ")"));
+        err.data = data;
+        throw err;
+      }
+      return data;
+    });
+  });
+}
+function apiRaw(path, body) {
+  return fetch(API_BASE + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {})
+  }).then(function (res) {
+    if (!res.ok) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        throw new Error(data.error || ("通信エラー (" + res.status + ")"));
+      });
+    }
+    return res.blob();
+  });
+}
+
+// イベント記録（バックエンドあり: サーバーへ / なし: この端末へ）
+function recordEvent(type, detail) {
+  if (!myName) return;
+  if (!API_BASE) {
+    var events = lsGet(LS.localEvents, []);
+    events.unshift({
+      id: "ev" + Date.now() + Math.random().toString(36).slice(2, 7),
+      device_id: deviceId(), name: myName, type: type, detail: detail || "",
+      created_at: new Date().toISOString()
+    });
+    lsSet(LS.localEvents, events); // 切り捨てない（容量不足時は警告表示）
+    return;
+  }
+  api("/api/event", { deviceId: deviceId(), name: myName, type: type, detail: detail || "" })
+    .catch(function () { /* イベント記録の失敗で操作は止めない */ });
+}
+
+function localMemories() { return lsGet(LS.localMemories, []); }
+function saveLocalMemories(list) { return lsSet(LS.localMemories, list); }
+function localLogs() { return lsGet(LS.localLogs, []); }
+function addLocalLog(entry) {
+  var logs = localLogs();
+  logs.unshift(entry);
+  lsSet(LS.localLogs, logs); // 切り捨てない（容量不足時は警告表示）
+}
+var REMEMBER_RE = /(覚えて|記憶して|メモして)/;
+var FORGET_RE = /忘れて/;
+function localHandleMemory(message) {
+  var list = localMemories();
+  if (/全部忘れて|全て忘れて|すべて忘れて/.test(message)) {
+    saveLocalMemories([]);
+    recordEvent("memory_delete_all", "チャットで全部忘れてと指示");
+    return "わかった、全部忘れたよ。";
+  }
+  if (FORGET_RE.test(message)) {
+    var target = message.replace(/忘れて.*$/, "").replace(/[「」『』"']/g, "").replace(/(のこと|の事|を|は)$/, "").trim();
+    if (target.length >= 2) {
+      var before = list.length;
+      list = list.filter(function (m) { return m.content.indexOf(target) === -1; });
+      saveLocalMemories(list);
+      if (before > list.length) recordEvent("memory_forget", "「" + target + "」の記憶を削除");
+      return before > list.length ? "わかった、それは忘れたよ。" : "それは覚えていないみたい。";
+    }
+  }
+  if (REMEMBER_RE.test(message)) {
+    var content = message.replace(/(を)?(覚えて|記憶して|メモして)(ください|ね|よ)?[。！!]*\s*$/, "").trim();
+    if (content) {
+      list.unshift({ id: "lm" + Date.now(), device_id: deviceId(), name: myName,
+                     content: content, kind: "explicit",
+                     created_at: new Date().toISOString() });
+      saveLocalMemories(list);
+      recordEvent("memory_add", "長文記憶を保存（" + content.length + "文字）");
+      return "覚えたよ。この端末に保存しておくね（バックエンド未設定のため永久保存ではありません）。";
+    }
+  }
+  if (/何を覚えて|なにを覚えて|覚えてること/.test(message)) {
+    if (!list.length) return "まだ何も覚えていないよ。「覚えて」と言ってくれたら覚えるね。";
+    return "覚えているのはこれだよ。\n" + list.map(function (m) { return "・" + m.content; }).join("\n");
+  }
+  return null;
+}
+function localReply(message) {
+  var memReply = localHandleMemory(message);
+  if (memReply) return memReply;
+  return "ごめんね、いまはバックエンドが未設定だからAIの回答ができないんだ。" +
+         "名前・壁紙・この端末の記憶は使えるけど、永久保存ではないよ。" +
+         "READMEの手順でWorker + D1を設定すると、ちゃんと答えられて全て永久保存されるようになるよ。";
+}
+
+function sendChat(chatMode, character, message) {
+  if (!API_BASE) {
+    var reply = localReply(message);
+    addLocalLog({
+      id: "log" + Date.now() + Math.random().toString(36).slice(2, 7),
+      device_id: deviceId(),
+      name: myName, mode: chatMode,
+      character_name: character ? character.name : "",
+      user_message: message, ai_reply: reply,
+      created_at: new Date().toISOString()
+    });
+    return Promise.resolve({ reply: reply });
+  }
+  return api("/api/chat", {
+    deviceId: deviceId(), name: myName, mode: chatMode,
+    character: character ? {
+      name: character.name, personality: character.personality,
+      scene: character.scene, first: character.first
+    } : null,
+    message: message
+  });
+}
+
+function renderMessages(container, history, aiLabel) {
+  container.innerHTML = history.map(function (m) {
+    if (m.role === "warn") {
+      return '<div class="bubble warn">' + esc(m.content) + "</div>";
+    }
+    var isMe = m.role === "user";
+    return '<div class="bubble ' + (isMe ? "me" : "ai") + '">' +
+      '<span class="speaker">' + esc(isMe ? myName : aiLabel) + "</span>" +
+      esc(m.content) + "</div>";
+  }).join("");
+}
+function updateLoadOlderButtons() {
+  var q = historyState[historyKey("question", null)];
+  var qb = $("question-load-older");
+  if (API_BASE && q && q.loaded && q.hasMore) {
+    qb.classList.remove("hidden");
+    qb.textContent = "もっと古い会話を読み込む（全" + q.total + "件中 " + q.loadedCount + "件表示中）";
+  } else qb.classList.add("hidden");
+  var c = historyState[historyKey("character", currentChar)];
+  var cb = $("char-load-older");
+  if (API_BASE && c && c.loaded && c.hasMore) {
+    cb.classList.remove("hidden");
+    cb.textContent = "もっと古い会話を読み込む（全" + c.total + "件中 " + c.loadedCount + "件表示中）";
+  } else cb.classList.add("hidden");
+}
+function renderQuestion(scroll) {
+  if (!questionHistory.length) {
+    questionHistory = [{ role: "assistant", content: "lucaだよ。なんでも聞いてね！" }];
+  }
+  renderMessages($("question-messages"), questionHistory, "luca");
+  updateLoadOlderButtons();
+  if (scroll !== false) window.scrollTo(0, document.body.scrollHeight);
+}
+function charHistory() {
+  if (!charHistories[currentChar.id]) {
+    charHistories[currentChar.id] = [{ role: "assistant", content: currentChar.first }];
+  }
+  return charHistories[currentChar.id];
+}
+function renderChar(scroll) {
+  $("char-title").textContent = currentChar.name;
+  renderMessages($("char-messages"), charHistory(), currentChar.name);
+  document.querySelectorAll(".char-card").forEach(function (c) {
+    c.classList.toggle("active", c.getAttribute("data-char-id") === currentChar.id);
+  });
+  updateLoadOlderButtons();
+  if (scroll !== false) window.scrollTo(0, document.body.scrollHeight);
+}
+function entriesToMessages(entries) {
+  var msgs = [];
+  entries.forEach(function (e) {
+    msgs.push({ role: "user", content: e.user_message, logId: e.id });
+    msgs.push({ role: "assistant", content: e.ai_reply, logId: e.id });
+  });
+  return msgs;
+}
+// サーバー保存済みの全履歴を読み込む（older=true でさらに古い分を追加）
+function loadServerHistory(chatMode, character, older) {
+  if (!API_BASE || !myName) return Promise.resolve();
+  var key = historyKey(chatMode, character);
+  var st = historyState[key] || { loaded: false, hasMore: false, nextBeforeId: null, total: 0, loadedCount: 0 };
+  historyState[key] = st;
+  if (st.loading) return Promise.resolve();
+  if (older && !st.hasMore) return Promise.resolve();
+  if (!older && st.loaded) return Promise.resolve();
+  st.loading = true;
+  return api("/api/history", {
+    deviceId: deviceId(), name: myName, mode: chatMode,
+    characterName: character ? character.name : "",
+    beforeId: older ? st.nextBeforeId : null,
+    limit: 100
+  }).then(function (data) {
+    var msgs = entriesToMessages(data.entries || []);
+    if (chatMode === "question") {
+      questionHistory = older ? msgs.concat(questionHistory) : (msgs.length ? msgs : questionHistory);
+      if (!older) lsSet(LS.questionHistory, questionHistory);
+      renderQuestion(!older);
+    } else {
+      var cur = charHistories[character.id] || [];
+      charHistories[character.id] = older ? msgs.concat(cur) : (msgs.length ? msgs : cur);
+      if (!older) lsSet(LS.charHistories, charHistories);
+      if (currentChar.id === character.id) renderChar(!older);
+    }
+    st.loaded = true;
+    st.hasMore = !!data.hasMore;
+    st.nextBeforeId = data.nextBeforeId;
+    st.total = data.total || 0;
+    st.loadedCount = (older ? st.loadedCount : 0) + (data.entries || []).length;
+    updateLoadOlderButtons();
+  }).catch(function (err) {
+    showStorageWarning("サーバーの会話履歴を読み込めませんでした（" + err.message + "）。" +
+      "保存済みの履歴が消えたわけではありません。通信を確認して開き直してください。");
+  }).then(function () { st.loading = false; });
+}
+function renderCharList() {
+  var all = PRESET_CHARS.concat(customChars);
+  $("char-list").innerHTML = all.map(function (c) {
+    return '<button class="char-card" data-char-id="' + esc(c.id) + '">' +
+      '<span class="cname">' + esc(c.name) + "</span>" +
+      '<span class="cdesc">' + esc(c.desc || c.personality || "") + "</span></button>";
+  }).join("") +
+  '<button class="char-card" data-char-id="__new">' +
+    '<span class="cname">＋ 自分で作る</span>' +
+    '<span class="cdesc">名前・性格・場面・最初のセリフを決めて作成</span></button>';
+  document.querySelectorAll(".char-card").forEach(function (card) {
+    card.addEventListener("click", function () {
+      var id = card.getAttribute("data-char-id");
+      if (id === "__new") { $("custom-char-form").classList.remove("hidden"); return; }
+      var found = all.filter(function (c) { return c.id === id; })[0];
+      if (found) {
+        currentChar = found;
+        renderChar();
+        recordEvent("character_selected", JSON.stringify({
+          character_name: found.name, personality: found.personality || "",
+          scene: found.scene || "", first_line: found.first || "",
+          description: found.desc || ""
+        }));
+        loadServerHistory("character", found, false);
+      }
+    });
+  });
+}
+function setMode(next) {
+  if (mode !== next) recordEvent("mode_changed", next === "question" ? "質問モードへ切替" : "キャラ会話モードへ切替");
+  mode = next;
+  $("tab-question").classList.toggle("active", mode === "question");
+  $("tab-character").classList.toggle("active", mode === "character");
+  $("question-mode").classList.toggle("hidden", mode !== "question");
+  $("character-mode").classList.toggle("hidden", mode !== "character");
+  if (mode === "question") { renderQuestion(); loadServerHistory("question", null, false); }
+  else { renderChar(); loadServerHistory("character", currentChar, false); }
+}
+function doSend(chatMode) {
+  var input = chatMode === "question" ? $("question-input") : $("char-input");
+  var btn = chatMode === "question" ? $("question-send") : $("char-send");
+  var message = input.value.trim();
+  if (!message || btn.disabled) return;
+  input.value = "";
+  btn.disabled = true;
+  var history = chatMode === "question" ? questionHistory : charHistory();
+  history.push({ role: "user", content: message });
+  history.push({ role: "assistant", content: "……" });
+  if (chatMode === "question") renderQuestion(); else renderChar();
+  sendChat(chatMode, chatMode === "character" ? currentChar : null, message)
+    .then(function (data) {
+      history[history.length - 1].content = data.reply || "";
+      var st = historyState[historyKey(chatMode, chatMode === "character" ? currentChar : null)];
+      if (st && st.loaded) { st.total += 1; st.loadedCount += 1; }
+    })
+    .catch(function (err) {
+      // 保存失敗でも回答があれば表示し、保存されていないことを明示する
+      if (err.data && err.data.reply) {
+        history[history.length - 1].content = err.data.reply;
+        history.push({ role: "warn", content: "⚠ " + err.message });
+        showStorageWarning(err.message);
+      } else {
+        history[history.length - 1].content = "ごめんね、エラーが起きたみたい。（" + err.message + "）";
+        history.push({ role: "warn", content: "⚠ このやり取りは保存されていません（" + err.message + "）" });
+      }
+    })
+    .then(function () {
+      btn.disabled = false;
+      // 古い会話を切り捨てない。サーバー保存済み分は履歴読み込みで全部見られる。
+      if (chatMode === "question") {
+        lsSet(LS.questionHistory, questionHistory);
+        renderQuestion();
+      } else {
+        lsSet(LS.charHistories, charHistories);
+        renderChar();
+      }
+      input.focus();
+    });
+}
+</script>
+
+<script>
+"use strict";
+// ---- コード欄・壁紙 ----
+function applyWallpaper(kind, record) {
+  document.body.classList.remove("wallpaper-cat", "wallpaper-dog");
+  if (kind) document.body.classList.add("wallpaper-" + kind);
+  lsSet(LS.wallpaper, kind || "");
+  if (record) recordEvent("wallpaper_changed", kind === "cat" ? "猫の壁紙に変更" : kind === "dog" ? "犬の壁紙に変更" : "壁紙を解除");
+}
+function handleCode() {
+  var code = $("code-input").value.trim();
+  if (!code) return;
+  $("code-input").value = "";
+  $("code-message").textContent = "";
+  if (code === "ネコ" || code === "ねこ" || code === "猫" || code.toLowerCase() === "cat") {
+    applyWallpaper("cat", true);
+    $("code-message").textContent = "猫の壁紙になったよ";
+    return;
+  }
+  if (code === "犬" || code === "いぬ" || code === "イヌ" || code.toLowerCase() === "dog") {
+    applyWallpaper("dog", true);
+    $("code-message").textContent = "犬の壁紙になったよ";
+    return;
+  }
+  if (code === "ふつう" || code === "もどす" || code === "リセット" || code.toLowerCase() === "reset") {
+    applyWallpaper("", true);
+    $("code-message").textContent = "もとの壁紙にもどったよ";
+    return;
+  }
+  if (!API_BASE) {
+    // 照合できない環境では、どんなコードでも開かず、存在が分かる表示も出さない
+    $("code-message").textContent = "そのコードは分からなかったよ";
+    return;
+  }
+  // 管理者コードはサーバーで照合してから開く（違うコードでは開かない）
+  api("/api/admin/summary", { code: code }).then(function (data) {
+    openAdmin(code, data.counts);
+  }).catch(function () {
+    $("code-message").textContent = "そのコードは分からなかったよ";
+  });
+}
+
+// ---- 管理者画面（全データ・全件・リアルタイム） ----
+var ADMIN_KIND_LABELS = {
+  logs: "会話ログ", memories: "記憶", users: "ユーザー",
+  characters: "自作キャラ", events: "イベント"
+};
+var adminCode = "";
+var adminTimer = null;
+var adminKind = "logs";
+var adminState = {}; // kind -> {items, maxId, nextBeforeId, hasMore, total, newIds, loaded}
+var adminCounts = null;
+function freshAdminState() {
+  return { items: [], maxId: 0, nextBeforeId: null, hasMore: false, total: 0,
+           filteredTotal: 0, query: "", filter: "all", newIds: {}, loaded: false };
+}
+function openAdmin(code, counts) {
+  adminCode = code;
+  adminState = {};
+  adminCounts = counts || null;
+  $("admin-title").textContent = "管理者画面";
+  $("admin-panel").classList.remove("hidden");
+  $("admin-local-banner").classList.toggle("hidden", !!API_BASE);
+  $("admin-panel").scrollIntoView({ behavior: "smooth" });
+  recordEvent("admin_opened", API_BASE ? "管理者画面を開いた" : "管理者画面を開いた（ローカル）");
+  refreshAdmin(true);
+  if (adminTimer) clearInterval(adminTimer);
+  adminTimer = setInterval(function () { refreshAdmin(false); }, 2000);
+}
+function closeAdmin() {
+  $("admin-panel").classList.add("hidden");
+  $("admin-title").textContent = "";
+  if (adminTimer) { clearInterval(adminTimer); adminTimer = null; }
+  adminCode = "";
+}
+function adminQuery() { return $("admin-search").value.trim(); }
+function adminFilter() { return adminKind === "logs" ? $("admin-filter").value : "all"; }
+
+// ローカル動作時の管理者データ（この端末の分だけ）
+function localAdminItems(kind) {
+  if (kind === "logs") return localLogs();
+  if (kind === "memories") return localMemories();
+  if (kind === "events") return lsGet(LS.localEvents, []);
+  if (kind === "characters") {
+    return customChars.map(function (c, i) {
+      return { id: "lc" + i, device_id: deviceId(), name: myName, client_id: c.id,
+               character_name: c.name, personality: c.personality, scene: c.scene,
+               first_line: c.first, description: c.desc || "",
+               created_at: "", updated_at: "" };
+    });
+  }
+  if (kind === "users") {
+    var logs = localLogs();
+    return [{
+      id: 1, device_id: deviceId(), name: myName,
+      created_at: logs.length ? logs[logs.length - 1].created_at : "",
+      updated_at: logs.length ? logs[0].created_at : "",
+      log_count: logs.length, memory_count: localMemories().length,
+      character_count: customChars.length,
+      event_count: lsGet(LS.localEvents, []).length
+    }];
+  }
+  return [];
+}
+function localAdminCounts() {
+  var counts = {};
+  Object.keys(ADMIN_KIND_LABELS).forEach(function (k) {
+    counts[k] = { total: localAdminItems(k).length, maxId: 0 };
+  });
+  return counts;
+}
+
+function refreshAdmin(first) {
+  if (!API_BASE) {
+    var st = adminState[adminKind] || freshAdminState();
+    var all = localAdminItems(adminKind);
+    var q = adminQuery();
+    var f = adminFilter();
+    var items = all.filter(function (l) { return adminMatch(l, q, f); });
+    var newIds = {};
+    if (st.loaded) {
+      var seen = {};
+      st.items.forEach(function (l) { seen[l.id] = true; });
+      items.forEach(function (l) { if (!seen[l.id]) newIds[l.id] = true; });
+    }
+    st.items = items;
+    st.total = all.length;
+    st.filteredTotal = items.length;
+    st.query = q;
+    st.filter = f;
+    st.hasMore = false;
+    st.newIds = newIds;
+    st.loaded = true;
+    adminState[adminKind] = st;
+    adminCounts = localAdminCounts();
+    renderAdminTabs();
+    renderAdmin(Object.keys(newIds).length);
+    return;
+  }
+  // 件数サマリー＋表示中タブの差分取得
+  api("/api/admin/summary", { code: adminCode }).then(function (data) {
+    adminCounts = data.counts;
+    renderAdminTabs();
+  }).catch(function () {});
+  var st2 = adminState[adminKind];
+  if (first || !st2 || !st2.loaded || st2.query !== adminQuery() || st2.filter !== adminFilter()) {
+    loadAdminPage(true);
+  } else {
+    var kindAtStart = adminKind;
+    var fetchSince = function (beforeId, collected) {
+      return api("/api/admin/list", {
+        code: adminCode, kind: kindAtStart, sinceId: st2.maxId,
+        beforeId: beforeId,
+        query: adminQuery(), filter: adminFilter(), limit: 1000
+      }).then(function (data) {
+        var all = collected.concat(data.items || []);
+        st2.total = data.total;
+        st2.filteredTotal = data.filteredTotal != null ? data.filteredTotal : data.total;
+        if (data.hasMore && data.nextBeforeId) {
+          return fetchSince(data.nextBeforeId, all);
+        }
+        return { items: all, maxId: data.maxId || st2.maxId };
+      });
+    };
+    // 差分取得: 前回の最大IDより新しいものを全部（1000件超でも取りこぼさない）
+    fetchSince(null, []).then(function (result) {
+      if (adminKind !== kindAtStart) return;
+      var fresh = result.items.filter(function (l) {
+        return !st2.items.some(function (x) { return x.id === l.id; });
+      });
+      fresh.forEach(function (l) { st2.newIds[l.id] = true; });
+      st2.items = fresh.concat(st2.items);
+      var newest = result.items.reduce(function (m, l) { return Math.max(m, l.id || 0); }, st2.maxId);
+      st2.maxId = Math.max(st2.maxId, newest);
+      renderAdmin(fresh.length);
+      // 既存行の更新（回答待ち→回答済み、ユーザーの最終アクセス/件数など）も反映する
+      api("/api/admin/list", {
+        code: adminCode, kind: kindAtStart,
+        query: adminQuery(), filter: adminFilter(), limit: 200
+      }).then(function (page) {
+        if (adminKind !== kindAtStart) return;
+        var byId = {};
+        st2.items.forEach(function (x) { byId[x.id] = x; });
+        (page.items || []).forEach(function (row) {
+          if (byId[row.id]) Object.assign(byId[row.id], row);
+        });
+        st2.total = page.total;
+        st2.filteredTotal = page.filteredTotal != null ? page.filteredTotal : page.total;
+        renderAdmin(0);
+      }).catch(function () {});
+    }).catch(adminError);
+  }
+}
+function loadAdminPage(reset) {
+  var kindAtStart = adminKind;
+  var st = reset ? freshAdminState() : (adminState[kindAtStart] || freshAdminState());
+  adminState[kindAtStart] = st;
+  if (!API_BASE) { refreshAdmin(false); return; }
+  var queryAtStart = adminQuery();
+  var filterAtStart = adminFilter();
+  api("/api/admin/list", {
+    code: adminCode, kind: kindAtStart,
+    beforeId: reset ? null : st.nextBeforeId,
+    query: queryAtStart, filter: filterAtStart, limit: 200
+  }).then(function (data) {
+    var items = data.items || [];
+    st.items = reset ? items : st.items.concat(items);
+    st.hasMore = !!data.hasMore;
+    st.nextBeforeId = data.nextBeforeId;
+    st.total = data.total;
+    st.filteredTotal = data.filteredTotal != null ? data.filteredTotal : data.total;
+    st.query = queryAtStart;
+    st.filter = filterAtStart;
+    if (reset) st.maxId = data.maxId || 0;
+    st.loaded = true;
+    if (adminKind === kindAtStart) renderAdmin(0);
+  }).catch(function (err) {
+    if (adminKind === kindAtStart) adminError(err);
+  });
+}
+function adminError(err) {
+  $("admin-status").textContent = "表示できません: " + err.message;
+  $("admin-list").innerHTML = "";
+  $("admin-load-more").classList.add("hidden");
+  if (adminTimer) { clearInterval(adminTimer); adminTimer = null; }
+}
+function adminMatch(l, q, f) {
+  if (adminKind === "logs" && f !== "all" && l.mode !== f) return false;
+  if (!q) return true;
+  var hay = [l.name, l.character_name, l.user_message, l.ai_reply, l.content,
+             l.type, l.detail, l.personality, l.scene, l.device_id]
+    .filter(Boolean).join(" ");
+  return hay.indexOf(q) !== -1;
+}
+function renderAdminTabs() {
+  document.querySelectorAll("#admin-tabs button").forEach(function (btn) {
+    var kind = btn.getAttribute("data-admin-kind");
+    btn.classList.toggle("active", kind === adminKind);
+    var label = ADMIN_KIND_LABELS[kind];
+    if (adminCounts && adminCounts[kind]) label += "（" + adminCounts[kind].total + "）";
+    btn.textContent = label;
+  });
+  $("admin-filter").style.display = adminKind === "logs" ? "" : "none";
+}
+function fmtTime(s) { return s ? new Date(s).toLocaleString("ja-JP") : ""; }
+function renderAdmin(newCount) {
+  var st = adminState[adminKind] || freshAdminState();
+  var items = st.items;
+  $("admin-status").textContent =
+    (API_BASE ? "サーバー（D1）に永久保存された全データ" : "この端末のデータのみ（永久保存ではありません）") +
+    "　" + ADMIN_KIND_LABELS[adminKind] + " 全" + st.total + "件（条件に合う" +
+    (st.filteredTotal != null ? st.filteredTotal : st.total) + "件中 " + items.length + "件表示）" +
+    (newCount ? "（新着" + newCount + "件）" : "") +
+    "　最終更新 " + new Date().toLocaleTimeString("ja-JP") + "（2秒ごとに自動更新）";
+  var more = $("admin-load-more");
+  if (st.hasMore) {
+    more.classList.remove("hidden");
+    more.textContent = "もっと古いデータを読み込む（残り約" +
+      Math.max(0, (st.filteredTotal != null ? st.filteredTotal : st.total) - items.length) + "件）";
+  } else more.classList.add("hidden");
+
+  if (!items.length) {
+    $("admin-list").innerHTML = '<p style="color:#888;">まだ記録がありません。</p>';
+    return;
+  }
+  $("admin-list").innerHTML = items.map(function (l) {
+    var badge = st.newIds[l.id] ? '<span class="badge-new">NEW</span>' : "";
+    if (adminKind === "logs") {
+      var modeLabel = l.mode === "character" ? "キャラ会話・" + (l.character_name || "") : "質問モード";
+      return '<div class="log-entry"><div class="meta">' + esc(l.name) + "さん　" + esc(modeLabel) +
+        "　" + esc(fmtTime(l.created_at)) + badge + "<br>端末ID: " + esc(l.device_id || "") + "</div>" +
+        '<div class="q">送: ' + esc(l.user_message) + "</div>" +
+        '<div class="a">返: ' + esc(l.ai_reply || "AIが考え中…") + "</div></div>";
+    }
+    if (adminKind === "memories") {
+      var kindLabel = l.kind === "explicit" ? "覚えさせた記憶" : "自動で覚えた記憶";
+      return '<div class="log-entry"><div class="meta">' + esc(l.name) + "さん　" + esc(kindLabel) +
+        "　" + esc(fmtTime(l.created_at)) + badge + "<br>端末ID: " + esc(l.device_id || "") + "</div>" +
+        '<div class="q">' + esc(l.content) + "</div></div>";
+    }
+    if (adminKind === "users") {
+      return '<div class="log-entry"><div class="meta">' + esc(fmtTime(l.updated_at)) + badge + "</div>" +
+        '<div class="q"><strong>' + esc(l.name) + "さん</strong></div>" +
+        '<div class="a">端末ID: ' + esc(l.device_id) + "<br>初回: " + esc(fmtTime(l.created_at)) +
+        "　最終: " + esc(fmtTime(l.updated_at)) +
+        "<br>会話 " + (l.log_count || 0) + "件 / 記憶 " + (l.memory_count || 0) +
+        "件 / 自作キャラ " + (l.character_count || 0) + "件 / イベント " + (l.event_count || 0) + "件</div></div>";
+    }
+    if (adminKind === "characters") {
+      return '<div class="log-entry"><div class="meta">' + esc(l.name) + "さんが作成　" +
+        esc(fmtTime(l.created_at)) + badge + "<br>端末ID: " + esc(l.device_id || "") + "</div>" +
+        '<div class="q"><strong>' + esc(l.character_name) + "</strong></div>" +
+        '<div class="a">性格・話し方: ' + esc(l.personality || "") +
+        "<br>関係性・場面: " + esc(l.scene || "") +
+        "<br>最初のセリフ: " + esc(l.first_line || "") + "</div></div>";
+    }
+    // events
+    return '<div class="log-entry"><div class="meta">' + esc(l.name) + "さん　" +
+      esc(fmtTime(l.created_at)) + badge + "<br>端末ID: " + esc(l.device_id || "") + "</div>" +
+      '<div class="q">' + esc(l.type) + (l.detail ? "：" + esc(l.detail) : "") + "</div></div>";
+  }).join("");
+}
+function downloadBlob(blob, filename) {
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+}
+function csvEscape(v) {
+  var s = String(v == null ? "" : v);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function exportAdmin(format) {
+  var stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  if (!API_BASE) {
+    if (format === "json") {
+      var data = {
+        exported_at: new Date().toISOString(),
+        note: "ローカル動作のため、この端末のデータのみです（永久保存ではありません）",
+        users: localAdminItems("users"), logs: localLogs(),
+        memories: localMemories(), characters: localAdminItems("characters"),
+        events: lsGet(LS.localEvents, [])
+      };
+      downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+        "luca-local-export-" + stamp + ".json");
+    } else {
+      var items = localAdminItems(adminKind).slice().reverse();
+      var cols = items.length ? Object.keys(items[0]) : ["id"];
+      var csv = "\uFEFF" + [cols.join(",")].concat(items.map(function (r) {
+        return cols.map(function (c) { return csvEscape(r[c]); }).join(",");
+      })).join("\r\n");
+      downloadBlob(new Blob([csv], { type: "text/csv" }),
+        "luca-local-" + adminKind + "-" + stamp + ".csv");
+    }
+    return;
+  }
+  apiRaw("/api/admin/export", { code: adminCode, format: format, kind: adminKind })
+    .then(function (blob) {
+      downloadBlob(blob, format === "json"
+        ? "luca-export-" + stamp + ".json"
+        : "luca-" + adminKind + "-" + stamp + ".csv");
+    })
+    .catch(function (err) { alert("エクスポートできませんでした: " + err.message); });
+}
+
+// ---- 記憶画面（本人の記憶・全件ページング） ----
+var memoryState = { items: [], hasMore: false, nextBeforeId: null, total: 0 };
+function fetchMemoriesPage(older) {
+  if (!API_BASE) {
+    return Promise.resolve({ memories: localMemories(), hasMore: false,
+                             nextBeforeId: null, total: localMemories().length });
+  }
+  return api("/api/memories/list", {
+    deviceId: deviceId(), name: myName,
+    beforeId: older ? memoryState.nextBeforeId : null, limit: 200
+  });
+}
+function renderMemories(older) {
+  fetchMemoriesPage(older).then(function (data) {
+    var items = data.memories || [];
+    memoryState.items = older ? memoryState.items.concat(items) : items;
+    memoryState.hasMore = !!data.hasMore;
+    memoryState.nextBeforeId = data.nextBeforeId;
+    memoryState.total = data.total != null ? data.total : memoryState.items.length;
+    var list = memoryState.items;
+    $("memory-status").textContent =
+      (API_BASE ? "サーバーに保存された記憶" : "この端末だけの記憶（永久保存ではありません）") +
+      "　全" + memoryState.total + "件中 " + list.length + "件表示";
+    $("memory-load-more").classList.toggle("hidden", !memoryState.hasMore);
+    if (!list.length) {
+      $("memory-list").innerHTML = '<p style="color:#888;">まだ何も覚えていません。</p>';
+      return;
+    }
+    $("memory-list").innerHTML = list.map(function (m) {
+      var kind = m.kind === "explicit" ? "覚えさせた記憶" : "自動で覚えた記憶";
+      return '<div class="memory-entry"><div class="body">' + esc(m.content) +
+        '<div class="meta">' + esc(kind) + "　" + esc(fmtTime(m.created_at)) + "</div></div>" +
+        '<button data-del-memory="' + esc(m.id) + '">消す</button></div>';
+    }).join("");
+    document.querySelectorAll("[data-del-memory]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        deleteMemory(btn.getAttribute("data-del-memory"));
+      });
+    });
+  }).catch(function (err) {
+    $("memory-list").innerHTML = '<p style="color:#c0392b;">読み込めません: ' + esc(err.message) + "</p>";
+  });
+}
+function deleteMemory(id) {
+  if (!API_BASE) {
+    saveLocalMemories(localMemories().filter(function (m) { return String(m.id) !== String(id); }));
+    recordEvent("memory_delete", "記憶を削除");
+    renderMemories(false);
+    return;
+  }
+  api("/api/memories/delete", { deviceId: deviceId(), name: myName, id: id })
+    .then(function () { renderMemories(false); })
+    .catch(function (err) { alert("消せませんでした: " + err.message); });
+}
+
+// ---- 自作キャラをサーバーへ保存 ----
+function saveCharacterToServer(c) {
+  if (!API_BASE || !myName) return Promise.resolve();
+  return api("/api/characters/save", {
+    deviceId: deviceId(), name: myName,
+    character: { id: c.id, name: c.name, personality: c.personality,
+                 scene: c.scene, first: c.first, desc: c.desc || "" }
+  }).catch(function (err) {
+    showStorageWarning("自作キャラクター「" + c.name + "」をサーバーに保存できませんでした（" +
+      err.message + "）。この端末には保存されています。");
+  });
+}
+
+// ---- 初期化 ----
+function syncCustomCharacters() {
+  if (!API_BASE || !myName) return;
+  api("/api/characters/list", { deviceId: deviceId(), name: myName })
+    .then(function (data) {
+      var serverChars = data.characters || [];
+      var serverIds = {};
+      serverChars.forEach(function (c) { serverIds[c.id] = true; });
+      var localOnly = customChars.filter(function (c) { return !serverIds[c.id]; });
+      // サーバー保存済みを正とし、端末にだけある分はサーバーへ保存する
+      customChars = serverChars.concat(localOnly);
+      lsSet(LS.customChars, customChars);
+      renderCharList();
+      localOnly.forEach(saveCharacterToServer);
+    })
+    .catch(function () {
+      // 一覧取得に失敗したら、端末内の自作キャラをサーバーへ保存しておく
+      customChars.forEach(saveCharacterToServer);
+    });
+}
+function afterNameReady() {
+  $("who-label").textContent = myName + "さん";
+  renderQuestion();
+  loadServerHistory("question", null, false);
+  syncCustomCharacters();
+  recordEvent("page_opened", "ページを開いた");
+}
+function initName() {
+  if (myName) { afterNameReady(); return; }
+  $("name-screen").classList.remove("hidden");
+  var pending = "";
+  $("name-confirm-btn").addEventListener("click", function () {
+    pending = $("name-input").value.trim();
+    if (!pending) { alert("お名前を入力してください"); return; }
+    $("name-confirm-text").textContent = "「" + pending + "」さんで決定しますか？";
+    $("name-step1").classList.add("hidden");
+    $("name-step2").classList.remove("hidden");
+  });
+  $("name-back-btn").addEventListener("click", function () {
+    $("name-step2").classList.add("hidden");
+    $("name-step1").classList.remove("hidden");
+  });
+  $("name-decide-btn").addEventListener("click", function () {
+    myName = pending;
+    lsSet(LS.name, myName);
+    $("name-screen").classList.add("hidden");
+    if (!API_BASE) recordEvent("name_registered", "名前「" + myName + "」を登録");
+    afterNameReady();
+  });
+}
+
+function init() {
+  deviceId();
+  if (!API_BASE) $("backend-notice").classList.remove("hidden");
+  applyWallpaper(lsGet(LS.wallpaper, ""), false);
+  renderCharList();
+  initName();
+
+  $("code-btn").addEventListener("click", handleCode);
+  $("code-input").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") handleCode();
+  });
+  $("tab-question").addEventListener("click", function () { setMode("question"); });
+  $("tab-character").addEventListener("click", function () { setMode("character"); });
+  $("question-send").addEventListener("click", function () { doSend("question"); });
+  $("char-send").addEventListener("click", function () { doSend("character"); });
+  ["question-input", "char-input"].forEach(function (id) {
+    $(id).addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        doSend(id === "question-input" ? "question" : "character");
+      }
+    });
+  });
+  $("question-load-older").addEventListener("click", function () {
+    loadServerHistory("question", null, true);
+  });
+  $("char-load-older").addEventListener("click", function () {
+    loadServerHistory("character", currentChar, true);
+  });
+  $("char-reset").addEventListener("click", function () {
+    if (!confirm(currentChar.name + "との会話をリセットしますか？（記憶は消えません）")) return;
+    charHistories[currentChar.id] = [{ role: "assistant", content: currentChar.first }];
+    lsSet(LS.charHistories, charHistories);
+    // リセット後は古い会話を自動で読み戻さない（保存済みログ自体は管理者画面に残る）
+    var prevState = historyState[historyKey("character", currentChar)] || {};
+    historyState[historyKey("character", currentChar)] = {
+      loaded: true, hasMore: false, nextBeforeId: null,
+      total: prevState.total || 0, loadedCount: 0
+    };
+    recordEvent("chat_reset", "キャラ「" + currentChar.name + "」との会話をリセット");
+    renderChar();
+  });
+  $("cc-cancel").addEventListener("click", function () {
+    $("custom-char-form").classList.add("hidden");
+  });
+  $("cc-create").addEventListener("click", function () {
+    var name = $("cc-name").value.trim();
+    if (!name) { alert("名前を入力してください"); return; }
+    var c = {
+      id: "custom-" + Date.now().toString(36),
+      name: name,
+      desc: "自作キャラクター",
+      personality: $("cc-personality").value.trim() || "優しく話しやすい性格。",
+      scene: $("cc-scene").value.trim() || "二人でおしゃべりしている。",
+      first: $("cc-first").value.trim() || ("こんにちは、" + name + "だよ。よろしくね！")
+    };
+    customChars.push(c);
+    lsSet(LS.customChars, customChars);
+    saveCharacterToServer(c);
+    if (!API_BASE) recordEvent("character_created", "自作キャラ「" + name + "」を作成");
+    $("custom-char-form").classList.add("hidden");
+    renderCharList();
+    currentChar = c;
+    renderChar();
+  });
+  $("admin-close").addEventListener("click", closeAdmin);
+  document.querySelectorAll("#admin-tabs button").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      adminKind = btn.getAttribute("data-admin-kind");
+      renderAdminTabs();
+      if (!API_BASE) { refreshAdmin(false); return; }
+      var st = adminState[adminKind];
+      if (st && st.loaded && st.query === adminQuery() && st.filter === adminFilter()) {
+        renderAdmin(0);
+        refreshAdmin(false);
+      } else loadAdminPage(true);
+    });
+  });
+  var searchTimer = null;
+  $("admin-search").addEventListener("input", function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () { loadAdminPage(true); }, 300);
+  });
+  $("admin-filter").addEventListener("change", function () { loadAdminPage(true); });
+  $("admin-load-more").addEventListener("click", function () { loadAdminPage(false); });
+  $("admin-export-json").addEventListener("click", function () { exportAdmin("json"); });
+  $("admin-export-csv").addEventListener("click", function () { exportAdmin("csv"); });
+  $("memory-btn").addEventListener("click", function () {
+    $("memory-panel").classList.remove("hidden");
+    $("memory-panel").scrollIntoView({ behavior: "smooth" });
+    renderMemories(false);
+  });
+  $("memory-close").addEventListener("click", function () {
+    $("memory-panel").classList.add("hidden");
+  });
+  $("memory-load-more").addEventListener("click", function () { renderMemories(true); });
+  $("memory-add-btn").addEventListener("click", function () {
+    var text = $("memory-add-text").value.trim();
+    if (!text) return;
+    var done = function () { $("memory-add-text").value = ""; renderMemories(false); };
+    if (!API_BASE) {
+      var list = localMemories();
+      list.unshift({ id: "lm" + Date.now(), device_id: deviceId(), name: myName,
+                     content: text, kind: "explicit",
+                     created_at: new Date().toISOString() });
+      saveLocalMemories(list);
+      recordEvent("memory_add", "記憶画面から保存（" + text.length + "文字）");
+      done();
+      return;
+    }
+    api("/api/memories/add", { deviceId: deviceId(), name: myName, content: text })
+      .then(done)
+      .catch(function (err) { alert("覚えさせられませんでした: " + err.message); });
+  });
+  $("memory-delete-all").addEventListener("click", function () {
+    if (!confirm("記憶を全部消しますか？")) return;
+    if (!API_BASE) {
+      saveLocalMemories([]);
+      recordEvent("memory_delete_all", "記憶画面で全部削除");
+      renderMemories(false);
+      return;
+    }
+    api("/api/memories/delete-all", { deviceId: deviceId(), name: myName })
+      .then(function () { renderMemories(false); })
+      .catch(function (err) { alert("消せませんでした: " + err.message); });
+  });
+}
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
